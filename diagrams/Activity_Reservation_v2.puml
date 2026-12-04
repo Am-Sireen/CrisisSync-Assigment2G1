@@ -1,0 +1,131 @@
+@startuml
+title CrisisSync - Operation 1 - Continue-assisted Reviewed Draft
+skinparam shadowing false
+skinparam defaultFontSize 14
+|Dispatcher|
+|ReservationController|
+|Field Commander|
+|TaskCompletionController|
+|Dispatcher|
+start
+:Request resource package reservation;
+' NFR-R1 / AT-R06: <=10 resources,
+' 20 concurrent Dispatchers,
+' >=95% results returned within 2 seconds.
+' Constraint to test, not a measured result.
+|ReservationController|
+:Verify authentication and Dispatcher\nrole on server;
+if (Authenticated Dispatcher?) then (yes)
+  :Read task state;
+else (no)
+  :Reject reservation without state\nchanges;
+  |Dispatcher|
+  :Display authorization failure within 1\nsecond;
+  stop
+endif
+|ReservationController|
+if (Task Ready?) then (yes)
+' FR-R2 / AT-R01 - ordered subactivity:
+' 1. BEGIN one SQL transaction.
+' 2. Lock requested resource records.
+' 3. Verify EVERY resource is Available.
+' 4. If available, set ALL to Reserved
+' and task to Active, then COMMIT.
+' 5. Conflict or DB error aborts this attempt;
+' report outcome to the branches below.
+' Any DB failure / lost connection at ANY step,
+' including after partial updates, uses DB rollback
+' and recovery: no partially reserved package.
+' Locks remain held until commit or rollback.
+' AT-R02: one winner for shared BD-7;
+' loser never releases the winner's resources.
+' Proposed design: lock task too, recheck Ready
+' under lock, consistent resource lock order.
+else (no)
+  :Reject reservation without state\nchanges;
+  |Dispatcher|
+  :Display task-not-Ready failure within\n1 second;
+  stop
+endif
+|ReservationController|
+:Execute one atomic SQL transaction\nBEGIN; lock requested resource records\nverify EVERY resource Available\nif available: reserve ALL, task Active, COMMIT\notherwise return conflict / DB failure;
+if (Reservation transaction committed?) then (yes)
+  |Dispatcher|
+  :Receive reservation success;
+else (no)
+  |ReservationController|
+  if (Resource conflict?) then (yes)
+    :Collect names of ALL unavailable\nresources;
+    :Rollback entire failed attempt and\nrelease its locks;
+' FR-R3 / AT-R02: no resource reserved by
+' this attempt; its task remains Ready.
+' Preserve concurrent committed work.
+    |Dispatcher|
+    :Display every unavailable resource\nname\nwithin 1 second of failure;
+    stop
+  else (DB failure / connection lost)
+  endif
+    |ReservationController|
+    :Detect failure and ensure DB rollback\nof uncommitted attempt and release its\nlocks;
+' NFR-R3 / AT-R05: zero partial packages.
+' Verify in 100 fault-injection runs.
+' Uncertain COMMIT outcome requires reconciliation
+' before retry (proposed design; protocol TBD).
+    fork
+      |ReservationController|
+      :Restore service so new reservation\nrequests can be accepted within 10\nseconds after failure detection;
+    fork again
+      |Dispatcher|
+      :Display the reservation failure within\n1 second after detection;
+    end fork
+' Proposed concurrency: service recovery and
+' failure display are independent after abort;
+' join waits for both before ending this attempt.
+    stop
+endif
+|Field Commander|
+:Wait for subsequent completion report\nevent;
+:Report completion from live event\nstatus screen\nin at most 2 clicks;
+|TaskCompletionController|
+:Verify authentication, Field Commander\nrole,\ntask assignment and Active state on\nserver;
+if (Authenticated designated Commander\nand task Active?) then (yes)
+  :Set task Completed and immediately set\nALL its reserved resources Available;
+else (no)
+  :Reject completion without any state\nchanges;
+  |Field Commander|
+  :Receive completion rejection;
+  stop
+endif
+|TaskCompletionController|
+:Identify dependent tasks;
+while (Unprocessed dependent task exists?) is (yes)
+  :Select next dependent task;
+  :Check ALL of its prerequisite task\nstates;
+  if (ALL prerequisites Completed?) then (yes)
+    :Set eligible dependent task Ready;
+  else (no)
+    :Leave dependent task unchanged;
+  endif
+endwhile (no)
+' FR-R5 / AT-R03: T2 becomes Ready;
+' T3 remains Blocked while another prerequisite
+' is incomplete. Do not reactivate Completed tasks.
+' Completion atomicity/isolation and locking
+' are proposed design choices to resolve separately.
+:Return completion confirmation;
+|Field Commander|
+:Receive completion confirmation;
+stop
+legend bottom left
+  FR-R1-R5 / NFR-R2: server authorization, atomic reservation, later completion, immediate release, prerequisite loop.
+  NFR-R1 / AT-R06: <=10 resources; 20 concurrent Dispatchers; >=95% reservation results within 2 seconds.
+  NFR-R3 / AT-R05: any transaction-step DB failure must leave 0 partial packages; verify in 100 fault-injection runs.
+  AT-R02: one winner for shared BD-7; rollback only the losing attempt. AT-R03: T2 Ready; T3 stays Blocked.
+  Fork/join is proposed only AFTER confirmed abort: service recovery and failure display are independent.
+  Proposed choices: task lock + Ready recheck; resource lock order; completion consistency strategy.
+  Open: uncertain COMMIT acknowledgement needs reconciliation before retry; exact protocol remains to be decided.
+  Timing and reliability annotations are requirements to test; this draft does not measure implementation behavior.
+endlegend
+@enduml
+
+
