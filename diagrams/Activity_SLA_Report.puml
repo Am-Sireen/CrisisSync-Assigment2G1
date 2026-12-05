@@ -1,16 +1,16 @@
 @startuml
 |SLAReportController|
 start
-if (How was the activity triggered?) then (System Clock)
+if (How was the activity triggered?) then (month-end clock event)
   :Select the month that just ended;
-else (System Administrator)
+else (administrator request)
   |System Administrator|
   :Select report month;
   :Request report generation or viewing;
   |SLAReportController|
-  if (Has the selected month ended?) then (Yes)
+  if (Has the selected month ended?) then (selected month has ended)
     :Accept the selected month;
-  else (No)
+  else (selected month has not ended)
     :Reject month selection;
     stop
   endif
