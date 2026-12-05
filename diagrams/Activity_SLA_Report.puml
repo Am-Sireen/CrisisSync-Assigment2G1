@@ -1,39 +1,41 @@
 @startuml
 |SLAReportController|
 start
-if (How was the activity triggered?) then 
-:Select the month that just ended;
-else 
-|System Administrator|
-:Select report month;
-:Request report generation or viewing;
-|SLAReportController|
-if (Has the selected month ended?) then 
-:Accept the selected month;
-else 
-:Reject month selection;
-stop
+if (How was the activity triggered?) then (System Clock)
+  :Select the month that just ended;
+else (System Administrator)
+  |System Administrator|
+  :Select report month;
+  :Request report generation or viewing;
+  |SLAReportController|
+  if (Has the selected month ended?) then (Yes)
+    :Accept the selected month;
+  else (No)
+    :Reject month selection;
+    stop
+  endif
 endif
-if (Is this a view request for an existing report?) then 
-:Retrieve the saved SLA report;
-else 
-:Load events for the report month;
-:Read each event's opening time and, identify its last task's closing time;
-fork
-:Calculate each event's handling duration, (last task closing time minus event opening time);
-fork again
-:Group events by event type;
-end fork
-:Calculate average handling duration per event type;
-:Produce and save the SLA report;
+
+if (Is this a view request for an existing report?) then (Yes)
+  :Retrieve the saved SLA report;
+else (No)
+  :Load completed events for the report month;
+  :Read each event's opening time and identify its last task's closing time;
+  fork
+    :Calculate each event's handling duration (last task closing time minus event opening time);
+  fork again
+    :Group events by event type;
+  end fork
+  :Calculate average handling duration per event type;
+  :Produce and save the SLA report;
 endif
-if (Was this run triggered by the clock?) then 
-stop
-else 
-:Display average handling durations by event type;
-|System Administrator|
-:View SLA report;
-stop
-endif
+
+if (Was this run triggered by the clock?) then (Yes)
+  stop
+else (No)
+  :Display average handling durations by event type;
+  |System Administrator|
+  :View SLA report;
+  stop
 endif
 @enduml
