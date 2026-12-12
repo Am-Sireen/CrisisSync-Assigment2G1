@@ -1,0 +1,112 @@
+@startuml
+title CrisisSync - Operation 2 - SLA Report Sequence
+
+actor "System Administrator" as Admin
+boundary "reportScreen : SLAReportScreen" as Screen
+control "reportController : SLAReportController" as Controller
+control "client : CrisisSyncClient" as Client
+control "server : CrisisSyncServer" as Server
+participant "clientConnection : ConnectionToClient" as ClientConnection
+control "scheduler : MonthlyReportScheduler" as Scheduler
+control "reportManager : ReportManager" as Manager
+control "dbManager : DBConnectionManager" as DB
+control "reportDAO : ReportDAO" as ReportDAO
+control "slaGenerator : SLAReportGenerator" as Generator
+control "eventDAO : EventDAO" as EventDAO
+
+alt [administrator requests a report]
+  loop [administrator requests a report for a selected month]
+    Admin -> Screen : onGenerateClicked()
+    activate Screen
+    Screen -> Controller : requestReport(month)
+    activate Controller
+    Controller -> Client : sendToServer(request)
+    note right of Client
+      request is a GET_SLA_REPORT message
+      for the selected month.
+    end note
+    deactivate Controller
+    deactivate Screen
+
+    Client -> Server : handleMessageFromClient(request, clientConnection)
+    activate Server
+    Server -> Manager : generateOnDemand(month, user)
+    activate Manager
+    Manager -> Manager : isPastMonth(month)
+
+    alt [selected month has ended]
+      Manager -> DB : getConnection()
+      DB --> Manager : conn
+      Manager -> ReportDAO : findByMonth(conn, month)
+      ReportDAO --> Manager : savedReport
+
+      alt [saved report found]
+        note right of Manager
+          Use the saved report.
+        end note
+      else [no saved report]
+        Manager -> Generator : generate(month)
+        activate Generator
+        Generator -> Generator : collectEvents(month)
+        Generator -> DB : getConnection()
+        DB --> Generator : conn
+        Generator -> EventDAO : findEventsByMonth(conn, month)
+        EventDAO --> Generator : events
+        Generator -> Generator : buildReport(events)
+
+        note left of Generator
+          Use events whose last task has closed.
+          For each qualifying event, subtract opening time
+          from last-task closing time. Average durations
+          separately for each event type with qualifying events.
+        end note
+
+        create entity "report : SLAReport" as Report
+        Generator -> Report : <<create>>
+        Generator --> Manager : report
+        deactivate Generator
+        Manager -> ReportDAO : save(conn, report)
+      end
+
+      Manager --> Server : saved or newly generated SLAReport
+      Server -> ClientConnection : sendToClient(reply)
+      ClientConnection ->> Client : handleMessageFromServer(reply)
+      Client -> Controller : onServerMessage(reply)
+      activate Controller
+      Controller -> Screen : displayReport(report)
+      deactivate Controller
+
+    else [selected month has not ended]
+      Manager --> Server : invalid month
+      Server -> ClientConnection : sendToClient(rejection)
+      ClientConnection ->> Client : handleMessageFromServer(rejection)
+      Client -> Controller : onServerMessage(rejection)
+      note over Controller, Screen
+        The administrator is informed that
+        the selected month has not ended.
+      end note
+    end
+
+    deactivate Manager
+    deactivate Server
+  end
+
+else [month-end clock event]
+  Scheduler -> Manager : generateMonthly()
+  activate Manager
+  note right of Manager
+    Select the month that just ended.
+  end note
+  Manager -> Generator : generate(month)
+  note right of Generator
+    Use the same event collection and
+    report-building steps shown above.
+  end note
+  Generator --> Manager : report
+  Manager -> DB : getConnection()
+  DB --> Manager : conn
+  Manager -> ReportDAO : save(conn, report)
+  deactivate Manager
+end
+
+@enduml
