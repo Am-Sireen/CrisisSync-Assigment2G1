@@ -1,0 +1,5 @@
+client\boundary\EquipmentBoundary.class
+client\control\ClientConnectionControl.class
+client\boundary\LoginBoundary.class
+client\boundary\ClientApp.class
+client\boundary\ClientLauncher.class
