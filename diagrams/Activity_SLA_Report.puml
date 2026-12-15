@@ -2,8 +2,8 @@
 title CrisisSync - Operation 2 - Produce and Display the SLA Report
 
 |System Administrator|
-|SLAReportController|
-|ReportManager / SLAReportGenerator|
+|AdminClientControl|
+|ReportControl|
 
 start
 if (How was the activity triggered?) then ([month-end clock event])
@@ -13,10 +13,10 @@ else ([administrator request])
   :Select report month;
   :Request report generation or viewing;
 
-  |SLAReportController|
+  |AdminClientControl|
   :Send report request to server;
 
-  |ReportManager / SLAReportGenerator|
+  |ReportControl|
   if (Has the selected month ended?) then ([past month])
     :Accept the selected month;
   else ([current or future month])
@@ -25,7 +25,7 @@ else ([administrator request])
   endif
 endif
 
-|ReportManager / SLAReportGenerator|
+|ReportControl|
 if (Is this a view request for a saved report?) then ([saved report requested and available])
   :Retrieve the saved SLA report;
 else ([generation required])
@@ -53,7 +53,7 @@ if (Was this run triggered by the clock?) then ([automatic run])
 else ([administrator request])
   :Return the SLA report to the client;
 
-  |SLAReportController|
+  |AdminClientControl|
   :Pass the report to the SLA report screen
   for display by event type;
 
