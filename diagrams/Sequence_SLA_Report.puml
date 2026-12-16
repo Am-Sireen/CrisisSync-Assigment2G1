@@ -7,12 +7,9 @@ control "adminClient : AdminClientControl" as AdminClient
 control "connection : ClientConnectionControl" as Conn
 control "server : CrisisSyncServer" as Server
 participant "clientConnection : ConnectionToClient" as ClientConnection
-control "timer" as Timer
+actor "System Clock" as Timer
 control "reportCtrl : ReportControl" as Ctrl
-control "dbConnection : DBConnection" as DB
 control "reportDAO : ReportDAO" as ReportDAO
-entity "report : SLAReport" as Report
-control "incidentDAO : IncidentDAO" as IncidentDAO
 
 alt [administrator requests a report]
   loop [administrator requests a report for a selected month]
@@ -22,48 +19,58 @@ alt [administrator requests a report]
     activate AdminClient
     AdminClient -> Conn : sendRequest(request)
     note right of Conn
-      request is a GET_SLA_REPORT message
-      for the selected month.
+      GET_REPORT request with type SLA
+      and the selected month.
     end note
     deactivate AdminClient
     deactivate Screen
 
     Conn -> Server : handleMessageFromClient(msg, client)
     activate Server
-    Server -> Ctrl : generateReport(type, month)
-    activate Ctrl
 
     alt [selected month has ended]
-      Ctrl -> DB : getConnection()
-      DB --> Ctrl : conn
+      Server -> Ctrl : getReport(type, month)
+      activate Ctrl
       Ctrl -> ReportDAO : find(type, month)
-      ReportDAO --> Ctrl : savedReport
+      activate ReportDAO
+      ReportDAO --> Ctrl : savedReport or null
+      deactivate ReportDAO
+      Ctrl --> Server : savedReport or null
+      deactivate Ctrl
 
       alt [saved report found]
-        note right of Ctrl
-          Use the saved report.
+        note right of Server
+          Use the saved report in the response.
         end note
       else [no saved report]
+        Server -> Ctrl : generateReport(type, month)
+        activate Ctrl
+
+        create entity "report : SLAReport" as Report
+        Ctrl --> Report : <<create>>
+        note right of Ctrl
+          Incident data retrieval is omitted
+          from this sequence.
+        end note
         Ctrl -> Report : generate(month, incidents, reservations)
         activate Report
-        Report -> DB : getConnection()
-        DB --> Report : conn
-        Report -> IncidentDAO : findEventsByMonth(conn, month)
-        IncidentDAO --> Report : events
-
-        note left of Report
-          Use events whose last task has closed.
-          For each qualifying event, subtract opening time
-          from last-task closing time. Average durations
-          separately for each event type with qualifying events.
+        Report -> Report : calculate(incidents, reservations)
+        note right of Report
+          Use qualifying incidents with a recorded
+          last-task closing time. Average handling
+          durations separately by incident type.
         end note
-
-        Report --> Ctrl : report
+        Report --> Ctrl : generation complete
         deactivate Report
+
         Ctrl -> ReportDAO : save(report)
+        activate ReportDAO
+        ReportDAO --> Ctrl
+        deactivate ReportDAO
+        Ctrl --> Server : newly generated report
+        deactivate Ctrl
       end
 
-      Ctrl --> Server : saved or newly generated SLAReport
       Server -> ClientConnection : sendToClient(reply)
       ClientConnection ->> Conn : handleMessageFromServer(msg)
       Conn -> AdminClient : handleResponse(response)
@@ -72,17 +79,15 @@ alt [administrator requests a report]
       deactivate AdminClient
 
     else [selected month has not ended]
-      Ctrl --> Server : invalid month
       Server -> ClientConnection : sendToClient(rejection)
       ClientConnection ->> Conn : handleMessageFromServer(msg)
       Conn -> AdminClient : handleResponse(response)
       note over AdminClient, Screen
-        The administrator is informed that
+        Inform the administrator that
         the selected month has not ended.
       end note
     end
 
-    deactivate Ctrl
     deactivate Server
   end
 
@@ -91,16 +96,9 @@ else [month-end clock event]
   activate Ctrl
   note right of Ctrl
     Select the month that just ended.
+    Generate and save its SLA report
+    using the generation steps shown above.
   end note
-  Ctrl -> Report : generate(month, incidents, reservations)
-  note right of Report
-    Use the same event collection and
-    report-building steps shown above.
-  end note
-  Report --> Ctrl : report
-  Ctrl -> DB : getConnection()
-  DB --> Ctrl : conn
-  Ctrl -> ReportDAO : save(report)
   deactivate Ctrl
 end
 
