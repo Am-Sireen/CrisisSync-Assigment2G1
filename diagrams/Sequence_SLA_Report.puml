@@ -2,111 +2,106 @@
 title CrisisSync - Operation 2 - SLA Report Sequence
 
 actor "System Administrator" as Admin
-boundary "reportScreen : SLAReportScreen" as Screen
-control "reportController : SLAReportController" as Controller
-control "client : CrisisSyncClient" as Client
+boundary "reportBoundary : ReportBoundary" as Screen
+control "adminClient : AdminClientControl" as AdminClient
+control "connection : ClientConnectionControl" as Conn
 control "server : CrisisSyncServer" as Server
 participant "clientConnection : ConnectionToClient" as ClientConnection
-control "scheduler : MonthlyReportScheduler" as Scheduler
-control "reportManager : ReportManager" as Manager
-control "dbManager : DBConnectionManager" as DB
+control "timer" as Timer
+control "reportCtrl : ReportControl" as Ctrl
+control "dbConnection : DBConnection" as DB
 control "reportDAO : ReportDAO" as ReportDAO
-control "slaGenerator : SLAReportGenerator" as Generator
-control "eventDAO : EventDAO" as EventDAO
+entity "report : SLAReport" as Report
+control "incidentDAO : IncidentDAO" as IncidentDAO
 
 alt [administrator requests a report]
   loop [administrator requests a report for a selected month]
-    Admin -> Screen : onGenerateClicked()
+    Admin -> Screen : onGenerateReportClick()
     activate Screen
-    Screen -> Controller : requestReport(month)
-    activate Controller
-    Controller -> Client : sendToServer(request)
-    note right of Client
+    Screen -> AdminClient : requestReport(type, month)
+    activate AdminClient
+    AdminClient -> Conn : sendRequest(request)
+    note right of Conn
       request is a GET_SLA_REPORT message
       for the selected month.
     end note
-    deactivate Controller
+    deactivate AdminClient
     deactivate Screen
 
-    Client -> Server : handleMessageFromClient(request, clientConnection)
+    Conn -> Server : handleMessageFromClient(msg, client)
     activate Server
-    Server -> Manager : generateOnDemand(month, user)
-    activate Manager
-    Manager -> Manager : isPastMonth(month)
+    Server -> Ctrl : generateReport(type, month)
+    activate Ctrl
 
     alt [selected month has ended]
-      Manager -> DB : getConnection()
-      DB --> Manager : conn
-      Manager -> ReportDAO : findByMonth(conn, month)
-      ReportDAO --> Manager : savedReport
+      Ctrl -> DB : getConnection()
+      DB --> Ctrl : conn
+      Ctrl -> ReportDAO : find(type, month)
+      ReportDAO --> Ctrl : savedReport
 
       alt [saved report found]
-        note right of Manager
+        note right of Ctrl
           Use the saved report.
         end note
       else [no saved report]
-        Manager -> Generator : generate(month)
-        activate Generator
-        Generator -> Generator : collectEvents(month)
-        Generator -> DB : getConnection()
-        DB --> Generator : conn
-        Generator -> EventDAO : findEventsByMonth(conn, month)
-        EventDAO --> Generator : events
-        Generator -> Generator : buildReport(events)
+        Ctrl -> Report : generate(month, incidents, reservations)
+        activate Report
+        Report -> DB : getConnection()
+        DB --> Report : conn
+        Report -> IncidentDAO : findEventsByMonth(conn, month)
+        IncidentDAO --> Report : events
 
-        note left of Generator
+        note left of Report
           Use events whose last task has closed.
           For each qualifying event, subtract opening time
           from last-task closing time. Average durations
           separately for each event type with qualifying events.
         end note
 
-        create entity "report : SLAReport" as Report
-        Generator -> Report : <<create>>
-        Generator --> Manager : report
-        deactivate Generator
-        Manager -> ReportDAO : save(conn, report)
+        Report --> Ctrl : report
+        deactivate Report
+        Ctrl -> ReportDAO : save(report)
       end
 
-      Manager --> Server : saved or newly generated SLAReport
+      Ctrl --> Server : saved or newly generated SLAReport
       Server -> ClientConnection : sendToClient(reply)
-      ClientConnection ->> Client : handleMessageFromServer(reply)
-      Client -> Controller : onServerMessage(reply)
-      activate Controller
-      Controller -> Screen : displayReport(report)
-      deactivate Controller
+      ClientConnection ->> Conn : handleMessageFromServer(msg)
+      Conn -> AdminClient : handleResponse(response)
+      activate AdminClient
+      AdminClient -> Screen : displayReport()
+      deactivate AdminClient
 
     else [selected month has not ended]
-      Manager --> Server : invalid month
+      Ctrl --> Server : invalid month
       Server -> ClientConnection : sendToClient(rejection)
-      ClientConnection ->> Client : handleMessageFromServer(rejection)
-      Client -> Controller : onServerMessage(rejection)
-      note over Controller, Screen
+      ClientConnection ->> Conn : handleMessageFromServer(msg)
+      Conn -> AdminClient : handleResponse(response)
+      note over AdminClient, Screen
         The administrator is informed that
         the selected month has not ended.
       end note
     end
 
-    deactivate Manager
+    deactivate Ctrl
     deactivate Server
   end
 
 else [month-end clock event]
-  Scheduler -> Manager : generateMonthly()
-  activate Manager
-  note right of Manager
+  Timer -> Ctrl : generateMonthlyReports()
+  activate Ctrl
+  note right of Ctrl
     Select the month that just ended.
   end note
-  Manager -> Generator : generate(month)
-  note right of Generator
+  Ctrl -> Report : generate(month, incidents, reservations)
+  note right of Report
     Use the same event collection and
     report-building steps shown above.
   end note
-  Generator --> Manager : report
-  Manager -> DB : getConnection()
-  DB --> Manager : conn
-  Manager -> ReportDAO : save(conn, report)
-  deactivate Manager
+  Report --> Ctrl : report
+  Ctrl -> DB : getConnection()
+  DB --> Ctrl : conn
+  Ctrl -> ReportDAO : save(report)
+  deactivate Ctrl
 end
 
 @enduml
