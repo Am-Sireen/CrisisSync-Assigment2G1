@@ -1,0 +1,849 @@
+@startuml CrisisSync_ECB_Class_Diagram
+' CrisisSync - ECB Class Diagram
+' Course standard: the ONLY arrow is inheritance (<|--), also for implementing an interface. All other relations are plain lines
+' with a verb and multiplicities. Boundary talks only to Control. Control talks to Entity and DAO.
+top to bottom direction
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam nodesep 35
+skinparam ranksep 55
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor<<boundary>> #FFF4D6
+  BorderColor<<boundary>> #B8860B
+  BackgroundColor<<control>> #E3F0FF
+  BorderColor<<control>> #2F6DB5
+  BackgroundColor<<entity>> #E6F6E6
+  BorderColor<<entity>> #2E8B57
+}
+skinparam note {
+  BackgroundColor #FFFFE0
+  BorderColor #999999
+}
+set namespaceSeparator none
+
+' ============================ OCSF FRAMEWORK (required by the assignment) ============================
+' Every class must carry an ECB stereotype, so the OCSF base classes are <<control>> (communication logic).
+' JavaFX (Application) and JDBC (java.sql.Connection) are shown as the base of the UI layer and the
+' data-access layer: ClientApp extends Application; DBConnection hands out JDBC Connections to the DAOs.
+package "javafx.application" {
+  abstract class Application <<boundary>> {
+    {abstract} + start(stage: Stage): void
+  }
+}
+
+package "java.sql" {
+  interface Connection <<boundary>> {
+    + prepareStatement(sql: String): PreparedStatement
+    + setAutoCommit(autoCommit: boolean): void
+    + commit(): void
+    + rollback(): void
+  }
+}
+
+package "ocsf.client" {
+  abstract class AbstractClient <<control>> {
+    + openConnection(): void
+    + sendToServer(msg: Object): void
+    + closeConnection(): void
+    # handleMessageFromServer(msg: Object): void
+    # connectionClosed(): void
+    # connectionException(exception: Exception): void
+  }
+}
+
+package "ocsf.server" {
+  abstract class AbstractServer <<control>> {
+    + listen(): void
+    + sendToAllClients(msg: Object): void
+    # handleMessageFromClient(msg: Object, client: ConnectionToClient): void
+    # clientConnected(client: ConnectionToClient): void
+    # clientDisconnected(client: ConnectionToClient): void
+  }
+  class ConnectionToClient <<control>> {
+    + sendToClient(msg: Object): void
+    + close(): void
+  }
+}
+
+' ============================ CLIENT - BOUNDARY ============================
+package "client.boundary" {
+  class ClientApp <<boundary>> {
+    + start(stage: Stage): void
+    + showScreen(screenName: String): void
+  }
+
+  class LoginBoundary <<boundary>> {
+    - serverIpField: TextField
+    - portField: TextField
+    - usernameField: TextField
+    - passwordField: PasswordField
+    + onLoginClick(): void
+    + showError(message: String): void
+  }
+
+  class AdminBoundary <<boundary>> {
+    - usersTable: TableView
+    - permissionsList: ListView
+    + onCreateUserClick(): void
+    + onUpdatePermissionsClick(): void
+    + onLoadInitialDataClick(): void
+    + onViewReportsClick(): void
+    + onViewHistoryClick(): void
+    + onLogoutClick(): void
+  }
+
+  class AuditBoundary <<boundary>> {
+    - fromDatePicker: DatePicker
+    - toDatePicker: DatePicker
+    - incidentTypeBox: ComboBox
+    - incidentStatusBox: ComboBox
+    - timelineTable: TableView
+    + onFilterIncidentsClick(): void
+    + onSelectIncidentClick(): void
+  }
+
+  class ReportBoundary <<boundary>> {
+    - reportTypeBox: ComboBox
+    - monthPicker: ComboBox
+    - reportChart: BarChart
+    + onGenerateReportClick(): void
+    + displayReport(): void
+  }
+
+  class LogisticsBoundary <<boundary>> {
+    - equipmentTable: TableView
+    - personnelTable: TableView
+    - statusBox: ComboBox
+    - stationBox: ComboBox
+    + onViewResourcesClick(): void
+    + onUpdateEquipmentStatusClick(): void
+    + onTransferEquipmentClick(): void
+    + onUpdatePersonnelAvailabilityClick(): void
+    + showConflictAlert(message: String): void
+    + onLogoutClick(): void
+  }
+
+  class DispatcherBoundary <<boundary>> {
+    - incidentsTable: TableView
+    - incidentTypeBox: ComboBox
+    - strategyBox: ComboBox
+    + onOpenIncidentClick(): void
+    + onCreateTaskClick(): void
+    + onSetPrerequisitesClick(): void
+    + onManualReserveClick(): void
+    + onAutoAllocateClick(): void
+    + onReplaceEquipmentClick(): void
+    + onCancelTaskClick(): void
+    + onCancelIncidentClick(): void
+    + onCloseIncidentClick(): void
+    + onViewIncidentStatusClick(): void
+    + showConfirmation(message: String): boolean
+    + onLogoutClick(): void
+  }
+
+  class IncidentStatusBoundary <<boundary>> {
+    - progressBar: ProgressBar
+    - elapsedTimeLabel: Label
+    - taskGraphPane: Pane
+    - tasksTable: TableView
+    + refresh(): void
+    + highlightOverdueTasks(): void
+  }
+
+  class FieldCommanderBoundary <<boundary>> {
+    - assignedTasksTable: TableView
+    + onViewAssignedTasksClick(): void
+    + onCompleteTaskClick(): void
+    + onReportEquipmentFaultClick(): void
+    + onLogoutClick(): void
+  }
+
+  class FieldCrewBoundary <<boundary>> {
+    - readinessBox: ComboBox
+    - taskDetailsArea: TextArea
+    + onReportShiftReadinessClick(): void
+    + onViewAssignedTaskClick(): void
+    + onReportEquipmentFaultClick(): void
+    + onLogoutClick(): void
+  }
+}
+
+' ============================ CLIENT - CONTROL ============================
+package "client.control" {
+  class ClientConnectionControl <<control>> {
+    - host: String
+    - port: int
+    + connect(host: String, port: int): void
+    + sendRequest(request: Request): void
+    # handleMessageFromServer(msg: Object): void
+    # connectionClosed(): void
+    # connectionException(exception: Exception): void
+    - handleResponse(response: Response): void
+    - handleStatusEvent(event: StatusEvent): void
+  }
+
+  class LoginControl <<control>> {
+    + login(host: String, port: int, username: String, password: String): void
+    + logout(): void
+    + handleResponse(response: Response): void
+  }
+
+  class AdminClientControl <<control>> {
+    + createUser(username: String, role: UserRole): void
+    + updatePermissions(userId: int, permissions: Set<Permission>): void
+    + requestInitialDataLoad(): void
+    + requestReport(type: ReportType, month: YearMonth): void
+    + filterIncidentHistory(from: LocalDate, to: LocalDate, type: IncidentType, status: IncidentStatus): void
+    + handleResponse(response: Response): void
+  }
+
+  class ResourceClientControl <<control>> {
+    + getResources(): void
+    + updateEquipmentStatus(equipmentId: int, status: EquipmentStatus, version: int): void
+    + transferEquipment(equipmentId: int, stationId: int): void
+    + updatePersonnelAvailability(personnelId: int, status: PersonnelStatus): void
+    + reportEquipmentFault(equipmentId: int): void
+    + reportShiftReadiness(ready: boolean): void
+    + handleResponse(response: Response): void
+  }
+
+  class IncidentClientControl <<control>> {
+    + openIncident(name: String, type: IncidentType, location: String): void
+    + createTask(incidentId: int, name: String, estimatedDuration: Duration, pkg: ResourcePackage, prerequisiteIds: List<Integer>): void
+    + reservePackage(taskId: int, resourceIds: List<Integer>): void
+    + autoAllocate(taskId: int, criterion: String): void
+    + replaceFaultyEquipment(taskId: int, equipmentId: int): void
+    + cancelTask(taskId: int): void
+    + completeTask(taskId: int): void
+    + cancelIncident(incidentId: int): void
+    + closeIncident(incidentId: int): void
+    + getIncidentStatus(incidentId: int): void
+    + onStatusEvent(event: StatusEvent): void
+    + handleResponse(response: Response): void
+  }
+}
+
+' ============================ COMMON - PROTOCOL ============================
+package "common.protocol" {
+  class Request <<entity>> {
+    - operation: OperationType
+    - payload: Serializable
+  }
+  class Response <<entity>> {
+    - operation: OperationType
+    - success: boolean
+    - message: String
+    - payload: Serializable
+  }
+  enum OperationType <<enumeration>> {
+    LOGIN
+    LOGOUT
+    OPEN_INCIDENT
+    CANCEL_INCIDENT
+    CLOSE_INCIDENT
+    CREATE_TASK
+    SET_PREREQUISITES
+    RESERVE_PACKAGE
+    AUTO_ALLOCATE
+    CANCEL_TASK
+    COMPLETE_TASK
+    UPDATE_RESOURCE
+    REPORT_FAULT
+    GET_REPORT
+    LOAD_INITIAL_DATA
+  }
+  class StatusEvent <<entity>> {
+    - incidentId: int
+    - taskId: int
+    - eventType: String
+    - newStatus: String
+    - timestamp: LocalDateTime
+  }
+}
+
+' ============================ SERVER - BOUNDARY ============================
+' The server's own JavaFX screen: start/stop the server on a port and watch connected clients.
+package "server.boundary" {
+  class ServerApp <<boundary>> {
+    + start(stage: Stage): void
+  }
+
+  class ServerMonitorBoundary <<boundary>> {
+    - portField: TextField
+    - clientsTable: TableView
+    - logArea: TextArea
+    + onStartClick(): void
+    + onStopClick(): void
+    + appendLog(entry: String): void
+  }
+}
+
+' ============================ SERVER - CONTROL ============================
+package "server.control" {
+  class CrisisSyncServer <<control>> {
+    - sessions: Map<ConnectionToClient, Integer>
+    + startServer(port: int): void
+    + stopServer(): void
+    # handleMessageFromClient(msg: Object, client: ConnectionToClient): void
+    # clientConnected(client: ConnectionToClient): void
+    # clientDisconnected(client: ConnectionToClient): void
+    + update(event: StatusEvent): void
+    - sendToRelevantClients(event: StatusEvent): void
+    - sendResponse(client: ConnectionToClient, response: Response): void
+  }
+
+  class AuthenticationControl <<control>> {
+    + login(username: String, password: String): User
+    + logout(userId: int): void
+    + hasPermission(user: User, permission: Permission): boolean
+  }
+
+  class UserControl <<control>> {
+    + createUser(username: String, password: String, role: UserRole): User
+    + updatePermissions(user: User, permissions: Set<Permission>): void
+    + loadInitialData(file: Path): void
+  }
+
+  class InitialDataLoader <<control>> {
+    + load(file: Path): void
+    - parseUsers(file: Path): List<User>
+    - parseResources(file: Path): List<Resource>
+  }
+
+  class ResourceControl <<control>> {
+    + getResources(): List<Resource>
+    + updateEquipmentStatus(equipmentId: int, status: EquipmentStatus, version: int): boolean
+    + transferEquipment(equipmentId: int, stationId: int): void
+    + updatePersonnelAvailability(personnelId: int, status: PersonnelStatus): void
+    + reportShiftReadiness(personnelId: int, ready: boolean): void
+    + reportEquipmentFault(equipmentId: int): void
+  }
+
+  class IncidentControl <<control>> {
+    + openIncident(name: String, type: IncidentType, location: String): Incident
+    + cancelIncident(incidentId: int): void
+    + closeIncident(incidentId: int): boolean
+    + getOpenIncidents(): List<Incident>
+    + getIncidentStatus(incidentId: int): Incident
+  }
+
+  class TaskControl <<control>> {
+    + createTask(incidentId: int, name: String, estimatedDuration: Duration, pkg: ResourcePackage, prerequisiteIds: List<Integer>): Task
+    + setPrerequisites(taskId: int, prerequisiteIds: List<Integer>): boolean
+    + countCascadeCancellations(taskId: int): int
+    + cancelTask(taskId: int): void
+    + completeTask(taskId: int, commanderId: int): void
+    + getAssignedTasks(userId: int): List<Task>
+    - promoteDependents(task: Task): void
+  }
+
+  class ReservationControl <<control>> {
+    - MAX_ALTERNATIVES: int = 2
+    + reservePackage(taskId: int, resourceIds: List<Integer>): boolean
+    + autoAllocate(taskId: int, criterion: String): boolean
+    + releaseResources(task: Task): void
+    + replaceFaultyEquipment(taskId: int, faultyId: int): boolean
+  }
+
+  interface AllocationStrategy <<control>> {
+    + selectResources(pkg: ResourcePackage, candidates: List<Resource>, location: String): List<Resource>
+  }
+
+  class NearestResourceStrategy <<control>> {
+    + selectResources(pkg: ResourcePackage, candidates: List<Resource>, location: String): List<Resource>
+  }
+
+  class NotificationControl <<control>> {
+    + subscribe(observer: StatusObserver): void
+    + unsubscribe(observer: StatusObserver): void
+    + publish(event: StatusEvent): void
+  }
+
+  interface StatusObserver <<control>> {
+    + update(event: StatusEvent): void
+  }
+
+  class SettlementControl <<control>> {
+    + settle(incident: Incident): boolean
+    - calculateTotalCost(incident: Incident): BigDecimal
+  }
+
+  interface SettlementGateway <<boundary>> {
+    + requestSettlement(incidentId: int, totalCost: BigDecimal): String
+  }
+
+  class SettlementAdapter <<boundary>> {
+    - simulateRejection: boolean
+    + requestSettlement(incidentId: int, totalCost: BigDecimal): String
+  }
+
+  class ReportControl <<control>> {
+    + generateMonthlyReports(): void
+    + generateReport(type: ReportType, month: YearMonth): Report
+    + getReport(type: ReportType, month: YearMonth): Report
+  }
+
+  class AuditControl <<control>> {
+    + log(conn: Connection, action: AuditActionType, userId: int, targetId: int, details: String): void
+    + filterIncidents(from: LocalDate, to: LocalDate, type: IncidentType, status: IncidentStatus): List<Incident>
+    + getIncidentTimeline(incidentId: int): List<AuditLogEntry>
+  }
+}
+
+' ============================ SERVER - DAO (JDBC) ============================
+package "server.dao" {
+  class DBConnection <<control>> {
+    - url: String
+    + getConnection(): Connection
+  }
+  class UserDAO <<control>> {
+    + findByUsername(username: String): User
+    + save(user: User): void
+  }
+  class ResourceDAO <<control>> {
+    + findAll(): List<Resource>
+    + lockForUpdate(conn: Connection, ids: List<Integer>): List<Resource>
+    + updateStatus(conn: Connection, resource: Resource): boolean
+  }
+  class IncidentDAO <<control>> {
+    + save(incident: Incident): void
+    + lockTask(conn: Connection, taskId: int): Task
+    + saveTask(conn: Connection, task: Task): void
+    + findById(incidentId: int): Incident
+  }
+  class ReservationDAO <<control>> {
+    + insert(conn: Connection, reservation: Reservation): void
+    + closeReservations(conn: Connection, taskId: int, endTime: LocalDateTime): void
+  }
+  class ReportDAO <<control>> {
+    + save(report: Report): void
+    + find(type: ReportType, month: YearMonth): Report
+  }
+  class AuditDAO <<control>> {
+    + insert(conn: Connection, entry: AuditLogEntry): void
+    + findByIncident(incidentId: int): List<AuditLogEntry>
+  }
+}
+
+' ============================ COMMON - ENTITY ============================
+package "common.entity" {
+  abstract class User <<entity>> {
+    - userId: int
+    - username: String
+    - passwordHash: String
+    - role: UserRole
+    - permissions: Set<Permission>
+  }
+  class SystemAdmin <<entity>>
+  class LogisticsOfficer <<entity>>
+  class Dispatcher <<entity>>
+  class FieldCommander <<entity>> {
+    + commands(task: Task): boolean
+    + canComplete(task: Task): boolean
+  }
+  class FieldCrewMember <<entity>>
+
+  abstract class Resource <<entity>> {
+    - resourceId: int
+    - currentLocation: String
+    - hourlyCost: BigDecimal
+    - version: int
+    {abstract} + isAvailable(): boolean
+    + reserve(): void
+    + release(): void
+    + updateLocation(location: String): void
+  }
+  class Personnel <<entity>> {
+    - name: String
+    - role: PersonnelRole
+    - status: PersonnelStatus
+    + isAvailable(): boolean
+    + reserve(): void
+    + release(): void
+    + markUnavailable(): void
+    + restoreAvailability(): void
+  }
+  class Equipment <<entity>> {
+    - type: EquipmentType
+    - status: EquipmentStatus
+    - engineHours: int
+    - lastStatusUpdate: LocalDateTime
+    + isAvailable(): boolean
+    + reserve(): void
+    + release(): void
+    + markFaulty(): void
+    + restoreAvailability(): void
+  }
+  class Station <<entity>> {
+    - stationId: int
+    - name: String
+    - location: String
+    + addEquipment(equipment: Equipment): void
+    + removeEquipment(equipment: Equipment): void
+  }
+
+  class Incident <<entity>> {
+    - incidentId: int
+    - name: String
+    - type: IncidentType
+    - location: String
+    - status: IncidentStatus
+    - openedAt: LocalDateTime
+    - cancelledAt: LocalDateTime
+    - closedAt: LocalDateTime
+    + areAllTasksTerminal(): boolean
+    + getProgress(): double
+    + getElapsedTime(): Duration
+    + addTask(task: Task): void
+    + isOpen(): boolean
+    + calculateSLADuration(): Duration
+    + close(): void
+    + cancel(): void
+  }
+  class Task <<entity>> {
+    - taskId: int
+    - name: String
+    - estimatedDuration: Duration
+    - status: TaskStatus
+    - materialCost: BigDecimal
+    - startedAt: LocalDateTime
+    - finishedAt: LocalDateTime
+    + canEditDependencies(): boolean
+    + createsCycle(prerequisite: Task): boolean
+    + arePrerequisitesCompleted(): boolean
+    + getElapsedTime(): Duration
+    + isOverdue(): boolean
+    + addPrerequisite(task: Task): void
+    + removePrerequisite(task: Task): void
+    + isTerminal(): boolean
+    + markAsReady(): void
+    + activate(): void
+    + complete(): void
+    + cancel(): void
+  }
+  class ResourcePackage <<entity>> {
+    + hasExactlyOneCommander(): boolean
+    + addRequirement(requirement: ResourceRequirement): void
+    + removeRequirement(requirement: ResourceRequirement): void
+    + isValid(): boolean
+    + isSatisfiedBy(resources: List<Resource>): boolean
+  }
+  class ResourceRequirement <<entity>> {
+    - equipmentType: EquipmentType
+    - personnelRole: PersonnelRole
+    - quantity: int
+    + matches(resource: Resource): boolean
+    + isValid(): boolean
+  }
+  class Reservation <<entity>> {
+    - reservationId: int
+    - startTime: LocalDateTime
+    - endTime: LocalDateTime
+    + isActive(): boolean
+    + calculateDuration(): Duration
+    + finish(endTime: LocalDateTime): void
+  }
+  class Settlement <<entity>> {
+    - totalCost: BigDecimal
+    - transactionToken: String
+    - status: SettlementStatus
+    - settledAt: LocalDateTime
+    + isApproved(): boolean
+    + approve(transactionToken: String): void
+    + reject(): void
+  }
+  class AuditLogEntry <<entity>> {
+    - entryId: int
+    - timestamp: LocalDateTime
+    - action: AuditActionType
+    - details: String
+  }
+
+  abstract class Report <<entity>> {
+    - month: YearMonth
+    - generatedAt: LocalDateTime
+    + generate(month: YearMonth, incidents: List<Incident>, reservations: List<Reservation>): void
+    # filterByMonth(reservations: List<Reservation>): List<Reservation>
+    {abstract} + calculate(incidents: List<Incident>, reservations: List<Reservation>): void
+  }
+  class ResourceUtilizationReport <<entity>> {
+    - utilizationByEquipmentType: Map<EquipmentType, Double>
+    - utilizationByRole: Map<PersonnelRole, Double>
+    + calculate(incidents: List<Incident>, reservations: List<Reservation>): void
+    + getUtilization(resource: Resource): double
+    + getUtilizationByEquipmentType(): Map<EquipmentType, Double>
+    + getUtilizationByPersonnelRole(): Map<PersonnelRole, Double>
+  }
+  class SLAReport <<entity>> {
+    - avgHoursByIncidentType: Map<IncidentType, Double>
+    + calculate(incidents: List<Incident>, reservations: List<Reservation>): void
+    + getAverageDuration(type: IncidentType): double
+  }
+
+  enum UserRole <<enumeration>> {
+    SYSTEM_ADMIN
+    LOGISTICS_OFFICER
+    DISPATCHER
+    FIELD_COMMANDER
+    FIELD_CREW_MEMBER
+  }
+  enum Permission <<enumeration>> {
+    MANAGE_USERS
+    LOAD_INITIAL_DATA
+    MANAGE_RESOURCES
+    MANAGE_INCIDENTS
+    RESERVE_RESOURCES
+    COMPLETE_TASK
+    REPORT_FAULT
+    VIEW_REPORTS
+    VIEW_AUDIT_HISTORY
+  }
+  enum PersonnelRole <<enumeration>> {
+    PARAMEDIC
+    HEAVY_EQUIPMENT_OPERATOR
+    FIREFIGHTER
+    HAZMAT_SPECIALIST
+    RESCUER
+    FIELD_COMMANDER
+  }
+  enum PersonnelStatus <<enumeration>> {
+    AVAILABLE
+    RESERVED
+    UNAVAILABLE
+  }
+  enum EquipmentType <<enumeration>> {
+    AMBULANCE
+    FIRE_TRUCK
+    BULLDOZER
+    DECONTAMINATION_TENT
+    GENERATOR
+  }
+  enum EquipmentStatus <<enumeration>> {
+    AVAILABLE
+    RESERVED
+    OUT_OF_SERVICE
+  }
+  enum IncidentType <<enumeration>> {
+    BUILDING_COLLAPSE
+    FIRE
+    TRAFFIC_ACCIDENT
+    HAZMAT_LEAK
+    NATURAL_DISASTER
+  }
+  enum IncidentStatus <<enumeration>> {
+    OPEN
+    CLOSED
+    CANCELLED
+  }
+  enum TaskStatus <<enumeration>> {
+    BLOCKED
+    READY
+    ACTIVE
+    COMPLETED
+    CANCELLED
+  }
+  enum SettlementStatus <<enumeration>> {
+    PENDING
+    APPROVED
+    REJECTED
+  }
+  enum ReportType <<enumeration>> {
+    RESOURCE_UTILIZATION
+    SLA
+  }
+  enum AuditActionType <<enumeration>> {
+    TASK_STATUS_CHANGED
+    RESOURCE_UPDATED
+    INCIDENT_OPENED
+    INCIDENT_CANCELLED
+    INCIDENT_SETTLED
+    INCIDENT_CLOSED
+  }
+}
+
+' ============================ INHERITANCE (the only arrows) ============================
+Application <|-- ClientApp
+AbstractClient <|-- ClientConnectionControl
+AbstractServer <|-- CrisisSyncServer
+User <|-- SystemAdmin
+User <|-- LogisticsOfficer
+User <|-- Dispatcher
+User <|-- FieldCommander
+User <|-- FieldCrewMember
+Resource <|-- Personnel
+Resource <|-- Equipment
+Report <|-- ResourceUtilizationReport
+Report <|-- SLAReport
+AllocationStrategy <|.. NearestResourceStrategy
+StatusObserver <|.. CrisisSyncServer
+Application <|-- ServerApp
+SettlementGateway <|.. SettlementAdapter
+
+' ============================ SERVER: boundary -- control ============================
+ServerApp "1" -- "1" CrisisSyncServer : starts
+ServerMonitorBoundary "1" -- "1" CrisisSyncServer : controls
+
+' ============================ CLIENT: boundary -- control ============================
+ClientApp "1" -- "1" LoginControl : starts
+LoginBoundary "1" -- "1" LoginControl : uses
+AdminBoundary "1" -- "1" AdminClientControl : uses
+AuditBoundary "1" -- "1" AdminClientControl : uses
+ReportBoundary "1" -- "1" AdminClientControl : uses
+LogisticsBoundary "1" -- "1" ResourceClientControl : uses
+FieldCrewBoundary "1" -- "1" ResourceClientControl : uses
+FieldCommanderBoundary "1" -- "1" ResourceClientControl : uses
+DispatcherBoundary "1" -- "1" IncidentClientControl : uses
+FieldCommanderBoundary "1" -- "1" IncidentClientControl : uses
+FieldCrewBoundary "1" -- "1" IncidentClientControl : uses
+IncidentStatusBoundary "0..*" -- "1" IncidentClientControl : updated by
+
+LoginControl "1" -- "1" ClientConnectionControl : sends via
+AdminClientControl "1" -- "1" ClientConnectionControl : sends via
+ResourceClientControl "1" -- "1" ClientConnectionControl : sends via
+IncidentClientControl "1" -- "1" ClientConnectionControl : sends via
+ClientConnectionControl "1" -- "0..*" Request : sends
+ClientConnectionControl "1" -- "0..*" Response : receives
+ClientConnectionControl "1" -- "0..*" StatusEvent : receives
+
+' ============================ SERVER: communication ============================
+CrisisSyncServer "1" -- "0..*" Request : handles
+CrisisSyncServer "1" -- "0..*" ConnectionToClient : manages
+CrisisSyncServer "1" -- "1" AuthenticationControl : delegates to
+CrisisSyncServer "1" -- "1" UserControl : delegates to
+CrisisSyncServer "1" -- "1" ResourceControl : delegates to
+CrisisSyncServer "1" -- "1" IncidentControl : delegates to
+CrisisSyncServer "1" -- "1" TaskControl : delegates to
+CrisisSyncServer "1" -- "1" ReservationControl : delegates to
+CrisisSyncServer "1" -- "1" ReportControl : delegates to
+CrisisSyncServer "1" -- "1" AuditControl : delegates to
+
+' ============================ SERVER: control -- control ============================
+IncidentControl "1" -- "1" TaskControl : cancels tasks via
+IncidentControl "1" -- "1" SettlementControl : closes via
+TaskControl "1" -- "1" ReservationControl : releases via
+ReservationControl "1" -- "1..*" AllocationStrategy : selects with
+SettlementControl "1" -- "1" SettlementGateway : settles through
+NotificationControl "1" o-- "0..*" StatusObserver : notifies
+IncidentControl "1" -- "1" NotificationControl : publishes to
+TaskControl "1" -- "1" NotificationControl : publishes to
+ReservationControl "1" -- "1" NotificationControl : publishes to
+ResourceControl "1" -- "1" NotificationControl : publishes to
+NotificationControl "1" -- "0..*" StatusEvent : creates
+ResourceControl "1" -- "1" ReservationControl : requests replacement
+
+' ============================ SERVER: control -- entity ============================
+AuthenticationControl "1" -- "0..*" User : authenticates
+UserControl "1" -- "0..*" User : manages
+ResourceControl "1" -- "0..*" Resource : updates
+ResourceControl "1" -- "0..*" Station : transfers between
+IncidentControl "1" -- "0..*" Incident : manages
+TaskControl "1" -- "0..*" Task : manages
+ReservationControl "1" -- "0..*" Reservation : creates
+SettlementControl "1" -- "0..*" Settlement : creates
+ReportControl "1" -- "0..*" Report : generates
+AuditControl "1" -- "0..*" AuditLogEntry : records
+
+' ============================ SERVER: control -- DAO ============================
+AuthenticationControl "1" -- "1" UserDAO : reads
+UserControl "1" -- "1" UserDAO : writes
+UserControl "1" -- "1" InitialDataLoader : runs
+InitialDataLoader "1" -- "1" UserDAO : writes
+InitialDataLoader "1" -- "1" ResourceDAO : writes
+ResourceControl "1" -- "1" ResourceDAO : writes
+ReservationControl "1" -- "1" ResourceDAO : locks
+ReservationControl "1" -- "1" ReservationDAO : writes
+IncidentControl "1" -- "1" IncidentDAO : writes
+TaskControl "1" -- "1" IncidentDAO : writes
+SettlementControl "1" -- "1" IncidentDAO : writes
+ReportControl "1" -- "1" ReportDAO : writes
+AuditControl "1" -- "1" AuditDAO : writes
+UserDAO "0..*" -- "1" DBConnection : uses
+ResourceDAO "0..*" -- "1" DBConnection : uses
+IncidentDAO "0..*" -- "1" DBConnection : uses
+ReservationDAO "0..*" -- "1" DBConnection : uses
+ReportDAO "0..*" -- "1" DBConnection : uses
+AuditDAO "0..*" -- "1" DBConnection : uses
+DBConnection "1" -- "0..*" Connection : opens
+ReservationControl "1" -- "1" DBConnection : manages transaction
+ReservationControl "1" -- "1" IncidentDAO : updates task
+ReservationControl "1" -- "1" AuditControl : records via
+
+' ============================ ENTITY -- ENTITY ============================
+FieldCommander "0..1" -- "1" Personnel : is also
+FieldCrewMember "0..1" -- "1" Personnel : is also
+Dispatcher "1" -- "0..*" Incident : opens
+Incident "1" *-- "0..*" Task : contains
+Incident "1" *-- "0..1" Settlement : settled by
+Task "0..* dependent" -- "0..* prerequisite" Task : depends on
+Task "1" *-- "1" ResourcePackage : requires
+ResourcePackage "1" *-- "1..*" ResourceRequirement : contains
+Task "1" -- "0..*" Reservation : holds
+Reservation "0..*" -- "1" Resource : reserves
+FieldCommander "0..1" -- "0..*" Task : commands
+Station "1" o-- "0..*" Equipment : houses
+User "0..1" -- "0..*" AuditLogEntry : performed
+Incident "1" -- "0..*" AuditLogEntry : has history
+Report "0..*" -- "0..*" Incident : summarizes
+
+' ============================ DESIGN PATTERN NOTES ============================
+note top of AllocationStrategy
+  <b>Design Pattern: Strategy</b>
+  ReservationControl delegates automatic allocation to an
+  AllocationStrategy. NearestResourceStrategy is the first criterion.
+  New criteria = new class, no change to ReservationControl
+  (story: "add allocation criteria in the future").
+end note
+
+note top of StatusObserver
+  <b>Design Pattern: Observer</b>
+  NotificationControl publishes every committed task/resource change;
+  CrisisSyncServer observes it and pushes it with sendToRelevantClients
+  only to the stations of that incident (dispatchers + its field commanders)
+  (story: real-time Server Push to the relevant stations, no polling).
+end note
+
+note bottom of SettlementGateway
+  <b>Design Pattern: Adapter</b>
+  SettlementAdapter simulates the external national settlement
+  system (Stub/Mock): returns a transaction token or null (rejected).
+end note
+
+note right of Report
+  <b>Design Pattern: Template Method</b>
+  generate() is the template method: it fixes the steps
+  filterByMonth() -> calculate() -> set generatedAt;
+  each subclass implements only the calculate() step.
+  A new monthly report = a new Report subclass (minimal development).
+end note
+
+note bottom of DBConnection
+  <b>Persistence (JDBC / DAO)</b>
+  ReservationControl opens ONE Connection and passes it to every DAO
+  (a DAO never commits). Reserve / release = one transaction:
+  setAutoCommit(false) -> lock task + resources (SELECT ... FOR UPDATE)
+  -> update resources -> insert reservations -> update task -> audit log
+  -> commit(); if anything fails -> rollback() (all-or-nothing).
+end note
+
+' ============================ BUSINESS RULES ============================
+note right of Task
+  Dependencies form a DAG: cycles are rejected.
+  Dependencies editable only while BLOCKED.
+  Resources reserved only when READY.
+end note
+
+note right of ReservationControl
+  All-or-nothing package reservation in one SQL transaction
+  (SELECT ... FOR UPDATE / version check). On conflict: rollback,
+  task stays READY; auto-allocation tries up to 2 alternatives.
+end note
+
+' ============================ LAYOUT HINTS (not relationships) ============================
+User -[hidden]- UserRole
+Equipment -[hidden]- EquipmentType
+Personnel -[hidden]- PersonnelRole
+Task -[hidden]- TaskStatus
+Incident -[hidden]- IncidentType
+@enduml
