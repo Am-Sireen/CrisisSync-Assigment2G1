@@ -1,0 +1,236 @@
+@startuml
+title CrisisSync - Sequence 1 - Reservation, Race, Cancellation, Completion
+
+actor "Dispatcher" as D
+boundary "dispatcherScreen : DispatcherScreen" as DS
+control "reservationCtrl : ReservationController" as RC
+control "client : CrisisSyncClient" as CL
+control "conn : ConnectionToClient" as CONN
+control "server : CrisisSyncServer" as SRV
+control "reservationMgr : ReservationManager" as RM
+control "taskMgr : TaskManager" as TM
+control "auditMgr : AuditManager" as AM
+entity "task : Task" as T
+entity "reservation : Reservation" as RES
+control "resourceDAO : ResourceDAO" as RDAO
+control "eventDAO : EventDAO" as EDAO
+control "reservationDAO : ReservationDAO" as RSDAO
+actor "Field Commander" as FC
+boundary "fcScreen : FieldCommanderScreen" as FCS
+control "statusCtrl : EventStatusController" as SC
+
+== Scenario A and B : reserve resource package ==
+
+D -> DS : onReserveClicked()
+activate DS
+DS -> RC : reservePackage(taskId)
+activate RC
+RC -> CL : sendToServer(msg)
+activate CL
+CL -> SRV : handleMessageFromClient(msg, client)
+activate SRV
+deactivate CL
+SRV -> RM : reservePackage(taskId, user)
+activate RM
+note over SRV, RM
+  Race: a second dispatcher sends the same request.
+  lockForUpdate (SELECT ... FOR UPDATE) lets only the
+  first continue; the second then finds them RESERVED.
+  begin transaction
+end note
+RM -> EDAO : findTask(conn, taskId)
+activate EDAO
+EDAO --> RM : task
+deactivate EDAO
+
+alt task.isReady()
+  RM -> RDAO : lockForUpdate(conn, resourceIds)
+  activate RDAO
+  RDAO --> RM : resources
+  deactivate RDAO
+  alt all resources are AVAILABLE
+    loop for each resource
+      RM -> RDAO : updateStatus(conn, resource)
+      activate RDAO
+      deactivate RDAO
+    end
+    RM -> T : setStatus(ACTIVE)
+    activate T
+    deactivate T
+    RM -> EDAO : updateTaskStatus(conn, task)
+    activate EDAO
+    deactivate EDAO
+    RM -> RES ** : <<create>>
+    RM -> RSDAO : insert(conn, reservation)
+    activate RSDAO
+    deactivate RSDAO
+    RM -> AM : log(action, user, targetId)
+    activate AM
+    deactivate AM
+    note over RM : commit transaction
+  else at least one resource is unavailable
+    note over RM : rollback(): all locks released,\nnothing reserved, task stays READY
+  end
+else not task.isReady()
+  note over RM : rollback, reject reservation
+end
+RM --> SRV : result : ReservationResult
+deactivate RM
+
+alt reservation succeeded
+  SRV -> SRV : sendToAllClients(update)
+  SRV -> CL : handleMessageFromServer(msg)
+  activate CL
+  CL -> RC : onServerMessage(msg)
+  RC -> DS : refresh(resources)
+  deactivate CL
+else conflict
+  SRV -> CONN : sendToClient(conflictMsg)
+  activate CONN
+  CONN -> CL : handleMessageFromServer(msg)
+  activate CL
+  deactivate CONN
+  CL -> RC : onServerMessage(msg)
+  RC -> DS : showConflict(message)
+  deactivate CL
+end
+deactivate SRV
+deactivate RC
+deactivate DS
+
+== Scenario C : task cancellation ==
+
+D -> DS : onCancelTaskClicked()
+activate DS
+note over DS : Dispatcher confirms:\nN dependent tasks will also be cancelled
+DS -> RC : cancelTask(taskId)
+activate RC
+RC -> CL : sendToServer(msg)
+activate CL
+CL -> SRV : handleMessageFromClient(msg, client)
+activate SRV
+deactivate CL
+SRV -> TM : cancelTask(taskId, user)
+activate TM
+note over TM : begin transaction
+TM -> EDAO : findTask(conn, taskId)
+activate EDAO
+EDAO --> TM : task
+deactivate EDAO
+alt task not COMPLETED and not CANCELLED
+  TM -> T : setStatus(CANCELLED)
+  activate T
+  deactivate T
+  TM -> EDAO : updateTaskStatus(conn, task)
+  activate EDAO
+  deactivate EDAO
+  TM -> RM : releaseResources(conn, taskId, user)
+  activate RM
+  deactivate RM
+  TM -> EDAO : findDependents(conn, taskId)
+  activate EDAO
+  EDAO --> TM : dependents
+  deactivate EDAO
+  loop for each dependent not in a final state
+    TM -> T : setStatus(CANCELLED)
+    activate T
+    deactivate T
+    TM -> EDAO : updateTaskStatus(conn, dependent)
+    activate EDAO
+    deactivate EDAO
+    TM -> RM : releaseResources(conn, dependentId, user)
+    activate RM
+    deactivate RM
+  end
+  TM -> AM : log(action, user, targetId)
+  activate AM
+  deactivate AM
+  note over TM : commit transaction
+  TM -> SRV : sendToAllClients(update)
+  SRV -> CL : handleMessageFromServer(msg)
+  activate CL
+  CL -> RC : onServerMessage(msg)
+  RC -> DS : refresh(resources)
+  deactivate CL
+else task already final
+  note over TM : rollback, reject cancellation
+end
+deactivate TM
+deactivate SRV
+deactivate RC
+deactivate DS
+
+== Scenario D : completion report and resource release ==
+
+FC -> FCS : onCompleteTaskClicked()
+activate FCS
+FCS -> SC : reportCompletion(taskId)
+activate SC
+SC -> CL : sendToServer(msg)
+activate CL
+CL -> SRV : handleMessageFromClient(msg, client)
+activate SRV
+deactivate CL
+SRV -> TM : reportCompletion(taskId, user)
+activate TM
+note over TM : begin transaction
+TM -> EDAO : findTask(conn, taskId)
+activate EDAO
+EDAO --> TM : task
+deactivate EDAO
+alt task.isCommander(user) and task is ACTIVE
+  TM -> T : setStatus(COMPLETED)
+  activate T
+  deactivate T
+  TM -> EDAO : updateTaskStatus(conn, task)
+  activate EDAO
+  deactivate EDAO
+  TM -> RM : releaseResources(conn, taskId, user)
+  activate RM
+  RM -> RDAO : lockForUpdate(conn, resourceIds)
+  activate RDAO
+  RDAO --> RM : resources
+  deactivate RDAO
+  loop for each resource
+    RM -> RDAO : updateStatus(conn, resource)
+    activate RDAO
+    deactivate RDAO
+  end
+  RM -> RSDAO : closeReservations(conn, taskId, endTime)
+  activate RSDAO
+  deactivate RSDAO
+  deactivate RM
+  TM -> TM : promoteDependentTasks(conn, task)
+  activate TM
+  TM -> EDAO : findDependents(conn, taskId)
+  activate EDAO
+  EDAO --> TM : dependents
+  deactivate EDAO
+  loop for each dependent that is BLOCKED and dependent.allPrerequisitesCompleted()
+    TM -> T : setStatus(READY)
+    activate T
+    deactivate T
+    TM -> EDAO : updateTaskStatus(conn, dependent)
+    activate EDAO
+    deactivate EDAO
+  end
+  deactivate TM
+  TM -> AM : log(action, user, targetId)
+  activate AM
+  deactivate AM
+  note over TM : commit transaction
+  TM -> SRV : sendToAllClients(update)
+  SRV -> CL : handleMessageFromServer(msg)
+  activate CL
+  CL -> RC : onServerMessage(msg)
+  RC -> DS : refresh(resources)
+  deactivate CL
+else not the assigned commander or task not ACTIVE
+  note over TM : rollback, reject completion
+end
+deactivate TM
+deactivate SRV
+deactivate SC
+deactivate FCS
+
+@enduml

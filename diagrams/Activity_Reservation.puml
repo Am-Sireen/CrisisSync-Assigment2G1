@@ -1,14 +1,14 @@
 @startuml
 title CrisisSync - Operation 1 - Reserve Resource Package and Report Task Completion
 |Dispatcher|
-|ReservationControl|
-|TaskControl|
+|ReservationManager|
+|TaskManager|
 |Field Commander|
 |Dispatcher|
 start
 :Request manual reservation of resource package;
 note right: FR-R2.1, NFR-R2.2 - manual path\nPrecondition: package defined with exactly\none Field Commander - FR-R1.1, NFR-R1.2
-|ReservationControl|
+|ReservationManager|
 :Begin SQL transaction and lock task\nand requested resource records;
 note right: NFR-R3.1, NFR-R3.3, NFR-R3.4
 if (Task Ready?) then ([task is Ready])
@@ -36,12 +36,12 @@ else ([task is not Ready])
   :Receive task-not-Ready failure;
   stop
 endif
-|ReservationControl|
+|ReservationManager|
 fork
   |Dispatcher|
   :Receive reservation success;
 fork again
-  |ReservationControl|
+  |ReservationManager|
   :Push task and resource updates\nto all workstations; <<output>>
   note right: FR-R9.1, FR-R9.2, NFR-R9.3 - NFR-R9.5
 end fork
@@ -49,7 +49,7 @@ end fork
 :Field work on the task is finished; <<input>>
 :Report completion from live event status screen;
 note right: FR-R8.1, NFR-R8.3
-|TaskControl|
+|TaskManager|
 :Begin SQL transaction and lock task record;
 note right: NFR-R3.4 - design decision
 if (Assigned commander and task Active?) then ([assigned commander and task Active])
@@ -60,9 +60,9 @@ else ([not assigned or task not Active])
   :Receive completion rejection;
   stop
 endif
-|TaskControl|
+|TaskManager|
 :Set task Completed and release ALL its resources;
-note right: NFR-R8.2, NFR-R8.4, NFR-R8.5\nFR-R8.6, NFR-R8.7, NFR-R8.8\ncalls ReservationControl.releaseResources\nin the same transaction - design decision
+note right: NFR-R8.2, NFR-R8.4, NFR-R8.5\nFR-R8.6, NFR-R8.7, NFR-R8.8\ncalls ReservationManager.releaseResources\nin the same transaction - design decision
 :Identify dependent tasks;
 note right: FR-R8.9 - same transaction - design decision
 while (Unprocessed dependent task exists?) is ([dependent left])
@@ -80,7 +80,7 @@ fork
   |Field Commander|
   :Receive completion confirmation;
 fork again
-  |TaskControl|
+  |TaskManager|
   :Push task and resource updates\nto all workstations; <<output>>
   note right: FR-R9.1, FR-R9.2, NFR-R9.3 - NFR-R9.5
 end fork
