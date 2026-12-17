@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | Kossai Habiballah | 318487519 | kossai.habiballah@e.braude.ac.il | Scrum Master | OCSF, UML  |
 | Seren Amoun | 215081084 | seren.amoun@e.braude.ac.il | Product Owner | UML, Testing |
-| Leen Abusalah | 212920672 | leen.abusalah@e.braude.ac.il | Development Team | UML, JavaFX |
+| Leen Abusalah | 212920672 | leen.abusalah@e.braude.ac.il | Development Team | UML |
 | Shada Dabah | 326447000 | shada.dabah@e.braude.ac.il | Development Team | UML, DB |
 
 
@@ -83,7 +83,7 @@
 
 | Backlog ID | Selected task | Estimated hours | Owner | End-of-sprint status |
 | --- | --- | --- | --- | --- |
-| PB-10 | Complete the JavaFX client interface and update feedback. | 6 | Leen | Done |
+| PB-10 | Complete the JavaFX client interface and update feedback. | 6 | Kossai | Done |
 | PB-11 | Broadcast equipment updates and verify refresh on all clients. | 3 | All | Done |
 | PB-12 | Complete the server connection monitor and request log. | 4 | Kossai | Done |
 | PB-13 | Build both JARs and run connection, read, write, and concurrent reservation checks on four computers. | 5 | Shada | Done |
