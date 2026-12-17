@@ -8,8 +8,8 @@
 
 | Full name | Student ID | College email | Scrum role | Main responsibilities |
 | --- | --- | --- | --- | --- |
-| Kossai Habiballah | 318487519 | kossai.habiballah@e.braude.ac.il | Scrum Master | OCSF, UML  |
-| Seren Amoun | 215081084 | seren.amoun@e.braude.ac.il | Product Owner | UML, Testing |
+| Kossai Habiballah | 318487519 | kossai.habiballah@e.braude.ac.il | Product Owner | OCSF, UML  |
+| Seren Amoun | 215081084 | seren.amoun@e.braude.ac.il | Scrum Master | UML, Testing |
 | Leen Abusalah | 212920672 | leen.abusalah@e.braude.ac.il | Development Team | UML |
 | Shada Dabah | 326447000 | shada.dabah@e.braude.ac.il | Development Team | UML, DB |
 
