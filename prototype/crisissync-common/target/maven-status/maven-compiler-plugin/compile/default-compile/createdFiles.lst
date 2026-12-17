@@ -1,0 +1,4 @@
+common\entity\EquipmentStatus.class
+common\protocol\OperationType.class
+common\entity\Equipment.class
+common\protocol\UpdateEquipmentRequest.class
