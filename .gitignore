@@ -28,3 +28,11 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### CrisisSync assignment ###
+.idea/
+*.iml
+target/
+*.class
+*.vpp.bak*
+*.vpp.lck
