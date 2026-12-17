@@ -6,7 +6,7 @@ boundary "reportBoundary : ReportBoundary" as Screen
 control "adminClient : AdminClientControl" as AdminClient
 control "connection : ClientConnectionControl" as Conn
 control "server : CrisisSyncServer" as Server
-participant "clientConnection : ConnectionToClient" as ClientConnection
+control "clientConnection : ConnectionToClient" as ClientConnection
 actor "System Clock" as Timer
 control "reportCtrl : ReportControl" as Ctrl
 control "reportDAO : ReportDAO" as ReportDAO
